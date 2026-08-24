@@ -5065,13 +5065,18 @@ def mobile_set_sheet_tab():
         tab = (body.get("tab") or "").strip()
         if not tab:
             return jsonify({"success": False, "error": "No tab name provided"}), 400
+        user = get_user_by_id(request.mobile_user_id)
+        had_mapping = bool(user and user.get("sheet_column_mapping"))
+
         conn = get_db()
         cur = conn.cursor()
         # A different tab likely has different headers — clear any confirmed
-        # column mapping so the user re-confirms for this tab.
+        # column mapping so the user re-confirms for this tab. Report whether
+        # we actually cleared one so the client can prompt the user to redo
+        # it, instead of silently reverting them to the auto-guess mapping.
         cur.execute("UPDATE users SET sheet_tab = %s, sheet_column_mapping = NULL WHERE id = %s", (tab, request.mobile_user_id))
         conn.commit(); cur.close(); conn.close()
-        return jsonify({"success": True, "tab": tab})
+        return jsonify({"success": True, "tab": tab, "mapping_cleared": had_mapping})
     except Exception as e:
         app.logger.error(f"mobile_set_sheet_tab failed: {e}")
         return jsonify({"success": False, "error": str(e)}), 500

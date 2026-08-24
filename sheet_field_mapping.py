@@ -51,30 +51,46 @@ FIELD_KEYWORDS = {
 }
 
 
-def _header_matches(header_raw, exact_words, substring_kw):
-    """Return True if header matches any exact word or safe substring keyword."""
-    h = header_raw.lower().strip()
-    # Exact whole-header match first
-    if h in exact_words:
-        return True
-    # Word-boundary match for each exact word (so "set" ≠ "asset")
-    for kw in exact_words:
-        pattern = r'(?<![a-z])' + _re.escape(kw) + r'(?![a-z])'
-        if _re.search(pattern, h):
-            return True
-    # Safe substring match
-    for kw in substring_kw:
-        if kw in h:
-            return True
-    return False
-
-
 def detect_column_mapping(headers):
     """Map field names to column indices based on header keywords.
-    Uses word-boundary matching so 'set' won't match 'asset' or 'reset'."""
+    Uses word-boundary matching so 'set' won't match 'asset' or 'reset'.
+
+    Runs in three passes, most-specific match first (exact whole-header ->
+    word-boundary -> loose substring), and a column is claimed by at most
+    one field. Without this, a single pass in dict order lets a general
+    keyword steal a column a more specific field should own -- e.g. "Card #"
+    word-boundary-matches the bare "card" keyword before "card_number"'s
+    exact phrase ever gets checked, so both fields point at the same column,
+    build_row() silently drops one of them, and a genuinely distinct real
+    column (e.g. "Listing Title") is left completely unmapped because its
+    rightful field slot was already taken.
+    """
     mapping = {}
-    for col_idx, header in enumerate(headers):
-        for field, (exact_words, substring_kw) in FIELD_KEYWORDS.items():
-            if field not in mapping and _header_matches(header, exact_words, substring_kw):
-                mapping[field] = col_idx
+    claimed_cols = set()
+
+    def assign_pass(matches_fn):
+        for col_idx, header in enumerate(headers):
+            if col_idx in claimed_cols:
+                continue
+            h = (header or "").lower().strip()
+            for field, (exact_words, substring_kw) in FIELD_KEYWORDS.items():
+                if field in mapping:
+                    continue
+                if matches_fn(h, exact_words, substring_kw):
+                    mapping[field] = col_idx
+                    claimed_cols.add(col_idx)
+                    break
+
+    # Pass 1: the header IS one of a field's exact phrases, word for word —
+    # the least ambiguous signal, so it wins the column outright.
+    assign_pass(lambda h, exact_words, substring_kw: h in exact_words)
+
+    # Pass 2: a field's exact phrase appears in the header as a whole word.
+    assign_pass(lambda h, exact_words, substring_kw: any(
+        _re.search(r'(?<![a-z])' + _re.escape(kw) + r'(?![a-z])', h) for kw in exact_words
+    ))
+
+    # Pass 3: loose substring match — only for columns still unclaimed.
+    assign_pass(lambda h, exact_words, substring_kw: any(kw in h for kw in substring_kw))
+
     return mapping
