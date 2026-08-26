@@ -5068,6 +5068,7 @@ def mobile_set_sheet_tab():
         user = get_user_by_id(request.mobile_user_id)
         had_mapping = bool(user and user.get("sheet_column_mapping"))
 
+        from database import get_db
         conn = get_db()
         cur = conn.cursor()
         # A different tab likely has different headers — clear any confirmed
@@ -5113,6 +5114,7 @@ def mobile_set_sheet_mapping():
         mapping = body.get("mapping")
         if not isinstance(mapping, dict):
             return jsonify({"success": False, "error": "No mapping provided"}), 400
+        from database import get_db
         conn = get_db()
         cur = conn.cursor()
         cur.execute("UPDATE users SET sheet_column_mapping = %s WHERE id = %s", (json.dumps(mapping), request.mobile_user_id))
