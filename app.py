@@ -832,6 +832,41 @@ def get_user_sheets_service(user):
         return build("sheets", "v4", credentials=creds)
     return build("sheets", "v4", credentials=get_creds())
 
+def _col_letter(n):
+    """1-based column count -> A1-style column letter (5 -> 'E', 27 -> 'AA')."""
+    letters = ""
+    while n > 0:
+        n, rem = divmod(n - 1, 26)
+        letters = chr(65 + rem) + letters
+    return letters or "A"
+
+def _find_next_row(sheet_id, svc, tab, num_cols):
+    """Find the row right after the sheet's real last row of data.
+
+    We can't rely on values().append() with a bare `{tab}!A1` range here --
+    the Sheets API infers the "table" to append after by scanning for ANY
+    formatting/data-validation footprint in the sheet, not just real values,
+    and a template with dropdown validation pre-applied down thousands of
+    rows makes it insert far below the visible data instead of right after
+    the header. Reading actual cell VALUES (trailing empty cells aren't
+    returned) and finding the last non-blank row ourselves sidesteps that
+    entirely, then we write with an explicit range instead of a fuzzy append.
+    """
+    last_col = _col_letter(max(num_cols, 1))
+    try:
+        result = svc.spreadsheets().values().get(
+            spreadsheetId=sheet_id,
+            range=f"{tab}!A2:{last_col}"
+        ).execute()
+        rows = result.get("values", [])
+        last_data_row = 1  # header is row 1
+        for i, r in enumerate(rows):
+            if any((cell or "").strip() for cell in r):
+                last_data_row = i + 2  # +2: 1-based, offset by header row
+        return last_data_row + 1
+    except Exception:
+        return 2
+
 def append_to_sheet(data, custom_sheet_id=None, user=None):
     user = user or {}
 
@@ -894,9 +929,12 @@ def append_to_sheet(data, custom_sheet_id=None, user=None):
         row = [default_row]
 
     try:
-        svc.spreadsheets().values().append(
+        num_cols = len(headers) if headers else len(row[0])
+        next_row = _find_next_row(sheet_id, svc, tab, num_cols)
+        last_col = _col_letter(num_cols)
+        svc.spreadsheets().values().update(
         spreadsheetId=sheet_id,
-        range=f"{tab}!A1",
+        range=f"{tab}!A{next_row}:{last_col}{next_row}",
         valueInputOption="USER_ENTERED",
         body={"values": row},
         ).execute()
