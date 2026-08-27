@@ -867,6 +867,39 @@ def _find_next_row(sheet_id, svc, tab, num_cols):
     except Exception:
         return 2
 
+def _ensure_row_capacity(sheet_id, svc, tab, needed_row):
+    """Expand the tab's grid if it's physically too small for needed_row.
+
+    values().update() (unlike append()) writes into a fixed-size grid and
+    fails with a 400 if the target row is beyond the tab's current row
+    count -- a real case for sheets copied/created with a small fixed grid
+    (e.g. 91 rows). Pad with a generous buffer so this doesn't need to run
+    on every single scan once a sheet starts filling up.
+    """
+    try:
+        meta = svc.spreadsheets().get(
+            spreadsheetId=sheet_id,
+            fields="sheets(properties(sheetId,title,gridProperties(rowCount)))"
+        ).execute()
+        for s in meta.get("sheets", []):
+            props = s.get("properties", {})
+            if props.get("title") == tab:
+                row_count = props.get("gridProperties", {}).get("rowCount", 0)
+                if needed_row > row_count:
+                    svc.spreadsheets().batchUpdate(
+                        spreadsheetId=sheet_id,
+                        body={"requests": [{
+                            "appendDimension": {
+                                "sheetId": props["sheetId"],
+                                "dimension": "ROWS",
+                                "length": max(needed_row - row_count + 500, 500),
+                            }
+                        }]}
+                    ).execute()
+                return
+    except Exception:
+        pass  # best-effort — if this fails, the write below will surface its own error
+
 def append_to_sheet(data, custom_sheet_id=None, user=None):
     user = user or {}
 
@@ -931,6 +964,7 @@ def append_to_sheet(data, custom_sheet_id=None, user=None):
     try:
         num_cols = len(headers) if headers else len(row[0])
         next_row = _find_next_row(sheet_id, svc, tab, num_cols)
+        _ensure_row_capacity(sheet_id, svc, tab, next_row)
         last_col = _col_letter(num_cols)
         svc.spreadsheets().values().update(
         spreadsheetId=sheet_id,
