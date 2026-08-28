@@ -871,8 +871,15 @@ def _find_next_row(sheet_id, svc, tab, num_cols, anchor_col_idx=0):
             cell = r[0] if r else ""
             if (cell or "").strip():
                 last_data_row = i + 2  # +2: 1-based, offset by header row
+        non_blank = [(i + 2, r[0]) for i, r in enumerate(rows) if r and (r[0] or "").strip()]
+        app.logger.info(
+            f"_find_next_row DEBUG tab={tab!r} anchor_col={anchor_col} "
+            f"rows_read={len(rows)} non_blank_anchor_cells={non_blank[:10]}"
+            f"{'...' if len(non_blank) > 10 else ''} -> next_row={last_data_row + 1}"
+        )
         return last_data_row + 1
-    except Exception:
+    except Exception as e:
+        app.logger.warning(f"_find_next_row failed, defaulting to row 2: {e}")
         return 2
 
 def _ensure_row_capacity(sheet_id, svc, tab, needed_row):
@@ -980,6 +987,12 @@ def append_to_sheet(data, custom_sheet_id=None, user=None):
     try:
         num_cols = len(headers) if headers else len(row[0])
         next_row = _find_next_row(sheet_id, svc, tab, num_cols, anchor_col_idx=anchor_col_idx)
+        app.logger.info(
+            f"append_to_sheet DEBUG user={user.get('id') if user else None} "
+            f"sheet_id={sheet_id} tab={tab!r} headers={headers} mapping={mapping} "
+            f"anchor_col_idx={anchor_col_idx} anchor_col={_col_letter(anchor_col_idx + 1)} "
+            f"next_row={next_row}"
+        )
         _ensure_row_capacity(sheet_id, svc, tab, next_row)
         last_col = _col_letter(num_cols)
         svc.spreadsheets().values().update(
