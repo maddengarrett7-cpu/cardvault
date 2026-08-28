@@ -217,8 +217,14 @@ def generate_frames():
 
 _FALLBACK_MODEL = "gemini-2.5-flash"
 
-def gemini_generate(client, model, contents, retries=3):
-    """Call Gemini with exponential backoff, key rotation, and model fallback on overload."""
+def gemini_generate(client, model, contents, retries=3, timeout_ms=25000):
+    """Call Gemini with exponential backoff, key rotation, and model fallback
+    on overload or timeout. `timeout_ms` should scale with how much the
+    prompt asks Gemini to do -- a bulk scan extracting up to 15 cards'
+    worth of fields legitimately takes longer than a single-card read, and
+    the gunicorn worker timeout (240s, see Procfile) leaves plenty of room
+    to raise it well past the default.
+    """
     import time as _time
     last_err = None
     for attempt in range(retries + 1):
@@ -232,14 +238,17 @@ def gemini_generate(client, model, contents, retries=3):
                 model=active_model,
                 contents=contents,
                 config=genai_types.GenerateContentConfig(
-                    http_options=genai_types.HttpOptions(timeout=25000)
+                    http_options=genai_types.HttpOptions(timeout=timeout_ms)
                 )
             )
         except Exception as e:
             last_err = e
             err_str = str(e)
-            is_overload = any(x in err_str for x in ("503", "429", "504", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED", "overloaded", "quota"))
-            if attempt < retries and is_overload:
+            err_lower = err_str.lower()
+            is_retryable = any(x in err_str for x in (
+                "503", "429", "504", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED", "overloaded", "quota",
+            )) or "timeout" in err_lower or "timed out" in err_lower
+            if attempt < retries and is_retryable:
                 wait = min(2 ** attempt, 8)
                 _time.sleep(wait)
                 continue
@@ -537,6 +546,7 @@ def analyze_bulk_bbox(image_data, num_cards):
         response = gemini_generate(client,
             model="gemini-2.5-flash",
             contents=[prompt, genai_types.Part.from_bytes(data=image_data, mime_type="image/jpeg")],
+            timeout_ms=60000,
         )
         text = response.text.strip()
         if text.startswith("```"):
@@ -580,6 +590,7 @@ def analyze_bulk(image_data):
     response = gemini_generate(client,
         model="gemini-2.5-flash",
         contents=[prompt, genai_types.Part.from_bytes(data=image_data, mime_type="image/jpeg")],
+        timeout_ms=60000,
     )
     text = response.text.strip()
     if text.startswith("```"):
@@ -635,6 +646,7 @@ def analyze_bulk_back(image_data):
     response = gemini_generate(client,
         model="gemini-2.5-flash",
         contents=[prompt, genai_types.Part.from_bytes(data=image_data, mime_type="image/jpeg")],
+        timeout_ms=60000,
     )
     text = response.text.strip()
     if text.startswith("```"):
