@@ -2648,6 +2648,9 @@ def scan():
             except Exception:
                 pass
 
+        # Strip redundant grade-name filler (e.g. "GEM MT") down to org + number
+        data['grade'] = _normalize_grade(data.get('grade'))
+
         # Normalize all text fields to Title Case (Gemini often returns ALL CAPS)
         # Also strip exclamation points and extra whitespace from all text fields
         for field in ["name", "brand", "set", "parallel", "card", "sport", "team"]:
@@ -2812,6 +2815,8 @@ def scan_bulk():
         cards = analyze_bulk(raw_image_bytes)
         if not isinstance(cards, list):
             return jsonify({'success': False, 'error': 'Could not detect cards in image'})
+        for card in cards:
+            card['grade'] = _normalize_grade(card.get('grade'))
         return jsonify({'success': True, 'cards': cards, 'count': len(cards)})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)})
@@ -4356,6 +4361,43 @@ def mobile_signup():
     })
 
 
+_GRADE_ORGS = {'PSA', 'BGS', 'SGC', 'CGC', 'CSG', 'HGA', 'KSA', 'GMA', 'ISA'}
+
+# Grade-NAME words that are pure synonyms for the number and carry no extra
+# information (every org agrees "10" == "Gem Mint", "9" == "Mint", etc.) --
+# safe to always drop. Deliberately does NOT include real special-tier
+# designations like BGS "Black Label" or SGC "Pristine"/"100" -- those mark
+# a genuinely distinct (and more valuable) grade, not just a restatement of
+# the number, so we leave them alone rather than silently erase real info.
+_GRADE_FILLER_WORDS = {
+    'gem', 'mint', 'mt', 'mnt', 'nm-mt', 'nm', 'ex-mt', 'ex', 'vg-ex', 'vg',
+    'good', 'fair', 'poor', 'fr', 'pr',
+}
+
+def _normalize_grade(grade):
+    """Strip redundant grade-name filler from a verbose grade read.
+
+    The scan prompt asks for a clean grade like 'PSA 9', but a PSA 10 slab's
+    label literally prints "GEM MT 10" -- Gemini often reads that off the
+    label verbatim instead of simplifying it, producing "PSA GEM MT 10" (or
+    a garbled "GEM MNT 10"). We drop only words that are pure synonyms for
+    the number itself; anything else (a special tier, a subgrade note) is
+    left in place since it may carry real distinguishing value.
+    """
+    if not grade or not isinstance(grade, str):
+        return grade
+    g = grade.strip()
+    if not g or g.lower() == 'raw':
+        return g
+    tokens = g.split()
+    org = tokens[0]
+    if org.upper() not in _GRADE_ORGS:
+        return g  # doesn't start with a known grading org -- leave alone
+    kept = [t for t in tokens[1:] if t.lower().rstrip('.') not in _GRADE_FILLER_WORDS]
+    if not kept:
+        return g  # nothing but filler after the org (unexpected) -- leave the original alone rather than drop the number
+    return f"{org.upper()} {' '.join(kept)}"
+
 @app.route('/api/mobile/scan', methods=['POST'])
 @mobile_auth
 def mobile_scan():
@@ -4406,6 +4448,7 @@ def mobile_scan():
 
             # Scan front
             data = analyze_card(frame, quality=95)
+            data['grade'] = _normalize_grade(data.get('grade'))
             is_raw = (not data.get('grade') or data.get('grade', '').lower() == 'raw')
 
             # Run second pass on front
@@ -4545,6 +4588,7 @@ def mobile_scan():
             bulk_image_url = save_collection_image(bulk_image_bytes, request.mobile_user_id)
             for card in cards:
                 try:
+                    card['grade'] = _normalize_grade(card.get('grade'))
                     card['image_url'] = bulk_image_url
                     card_id = save_scan(request.mobile_user_id, card)
                     if card_id:
@@ -4576,6 +4620,9 @@ def mobile_scan():
                 data = verify_year_from_copyright(data, raw_image_bytes)
 
         # ── Post-scan corrections (all scan modes) ──────────────────────────
+
+        # 0. Grade fix — strip redundant grade-name filler (e.g. "GEM MT")
+        data['grade'] = _normalize_grade(data.get('grade'))
 
         # 1. Year fix — auto-fill from draft class for known rookies
         if data.get('name'):
