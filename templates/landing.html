@@ -1,3 +1,4 @@
+{% set BUSINESS_URL = "https://dashboard-production-38fc.up.railway.app/welcome" %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -75,6 +76,15 @@
       .app-store-banner { font-size: 12px; padding: 8px 12px; }
     }
 
+    .biz { text-align: center; padding: 70px 24px; background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .biz .tag { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #000; background: var(--green); padding: 4px 12px; border-radius: 20px; margin-bottom: 18px; }
+    .biz h2 { font-size: 36px; font-weight: 800; margin-bottom: 14px; }
+    .biz > p { color: #aaa; font-size: 18px; line-height: 1.6; max-width: 640px; margin: 0 auto 28px; }
+    .biz ul { list-style: none; display: flex; gap: 14px 28px; justify-content: center; flex-wrap: wrap; max-width: 760px; margin: 0 auto 32px; }
+    .biz li { font-size: 14px; color: #ccc; }
+    .biz li::before { content: "✓ "; color: var(--green); font-weight: 700; }
+    .biz .fine { color: var(--muted); font-size: 13px; margin-top: 14px; }
+
     @media (max-width: 768px) {
       .hero h1 { font-size: 36px; }
       .features { grid-template-columns: 1fr; }
@@ -101,6 +111,7 @@
     <a href="/mission" style="color:var(--green); text-decoration:none; font-size:14px; font-weight:700; font-style:italic; font-family:Georgia, serif;">Our Mission</a>
     <a href="#features" style="color:var(--muted); text-decoration:none; font-size:14px; font-weight:500;">Features</a>
     <a href="#pricing" style="color:var(--muted); text-decoration:none; font-size:14px; font-weight:500;">Pricing</a>
+    <a href="#business" style="color:var(--green); text-decoration:none; font-size:14px; font-weight:700;">For Businesses</a>
   </nav>
   <div class="header-btns">
     <a href="/login" class="btn btn-outline">Log In</a>
@@ -211,6 +222,20 @@
   <p style="color:var(--muted); font-size:14px;">One good deal at a card show pays for months of Pro.</p>
 </div>
 
+<div class="biz" id="business">
+  <span class="tag">SlabVault Business</span>
+  <h2>Sell on Whatnot, eBay Live or TikTok?</h2>
+  <p>Know which show, buyer and card actually made money. Connect your platforms once, your crew scans the cards, and your own branded dashboard shows profit per show.</p>
+  <ul>
+    <li>Whatnot, eBay Live and TikTok sales in one place</li>
+    <li>Your crew scans cards on their phones</li>
+    <li>Your logo and colors</li>
+    <li>Your data stays in your own Google Sheet</li>
+  </ul>
+  <a href="{{ BUSINESS_URL }}" class="btn btn-primary" style="font-size:18px; padding:16px 40px;">See SlabVault Business</a>
+  <p class="fine">$39/mo · 14-day free trial · set up with your own business code</p>
+</div>
+
 <div class="cta">
   <h2>Ready to scan?</h2>
   <p>Free to start. No credit card required.</p>
@@ -221,6 +246,7 @@
   <a href="/login">Log In</a>
   <a href="/signup">Sign Up</a>
   <a href="/mission">Our Mission</a>
+  <a href="{{ BUSINESS_URL }}">For Businesses</a>
   <a href="/privacy">Privacy Policy</a>
   <a href="/terms">Terms of Service</a>
   <p style="margin-top:16px;">© 2026 SlabVault. All rights reserved.</p>
