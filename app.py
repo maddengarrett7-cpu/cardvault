@@ -88,6 +88,9 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY", "slabscan-dev-secret")
 app.config['MAX_CONTENT_LENGTH'] = 20 * 1024 * 1024  # 20MB max upload
 
+from business_page import bp as business_page   # cardscan.live/business
+app.register_blueprint(business_page)
+
 # ── User-uploaded files (marketplace photos, profile pics) ──────────────────
 # Railway's filesystem is ephemeral -- anything written to local disk is wiped
 # on every redeploy. If a Railway Volume is attached to this service, Railway
