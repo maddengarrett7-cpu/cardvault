@@ -32,3 +32,10 @@ def business():
             if not _cache["html"]:
                 return redirect(SITE + "/welcome")          # better the real page than an error
     return Response(_cache["html"], mimetype="text/html")
+
+
+@bp.route("/business/admin")
+def business_admin():
+    """A short address to remember: cardscan.live/business/admin takes the owner to the admin sign-in. It only redirects, so the admin
+    password is typed on the business site itself and never passes through this one."""
+    return redirect(SITE + "/admin")
